@@ -1,0 +1,28 @@
+name: Build KONEK TV APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract project ZIP
+        run: |
+          for z in *.zip; do
+            [ -f "$z" ] && unzip -o "$z"
+          done
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.5
+      - name: Build Release APK
+        run: gradle assembleRelease --stacktrace
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KONEK-TV-APK
+          path: app/build/outputs/apk/release/app-release.apk
