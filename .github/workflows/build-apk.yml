@@ -1,0 +1,46 @@
+name: Build KONEK TV APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract latest project ZIP if present
+        run: |
+          LATEST_ZIP=$(ls -1v *.zip 2>/dev/null | tail -n 1 || true)
+          if [ -n "$LATEST_ZIP" ]; then
+            echo "Cleaning old source directory and extracting $LATEST_ZIP..."
+            rm -rf app/src
+            unzip -o "$LATEST_ZIP"
+          fi
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Accept Android SDK Licenses
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.5
+      - name: Build Release APK
+        run: |
+          set +e
+          gradle assembleRelease --no-daemon --warning-mode=none 2>&1 | tee build.log
+          EXIT_CODE=${PIPESTATUS[0]}
+          if [ $EXIT_CODE -ne 0 ]; then
+            echo "### Build Error Summary" >> "$GITHUB_STEP_SUMMARY"
+            echo '```text' >> "$GITHUB_STEP_SUMMARY"
+            grep -E "^(e: |FAILURE:|\* What went wrong:|> |Caused by:|Execution failed)" build.log | head -n 60 >> "$GITHUB_STEP_SUMMARY" \vert{}\vert{} tail -n 60 build.log >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+            echo "================ REAL ERROR ================"
+            grep -E "^(e: |FAILURE:|\* What went wrong:|> |Caused by:|Execution failed)" build.log | head -n 60 || tail -n 60 build.log
+            echo "============================================"
+            exit $EXIT_CODE
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KONEK-TV-APK
+          path: app/build/outputs/apk/release/app-release.apk
